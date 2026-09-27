@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SB Gateway · 控制台</title>
+<style>
+:root{--bg:#0a0e1a;--panel:#111827;--panel2:#16203a;--line:#22304f;--fg:#dbe4f5;--dim:#7d8db0;--acc:#3b82f6;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit}
+button{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:6px 14px;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--fg)}
+button.danger{background:var(--bad)}
+button.sm{padding:3px 9px;font-size:12px}
+input,select{background:var(--panel2);border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:7px 10px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
+th{color:var(--dim);font-weight:600}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px}
+.tag.ok{background:#14532d;color:#86efac}.tag.bad{background:#4c0519;color:#fca5a5}
+.tag.warn{background:#451a03;color:#fcd34d}.tag.dim{background:#1f2937;color:#9ca3af}
+.mono{font-family:Consolas,monospace;font-size:12px}
+/* login */
+#login{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg)}
+#login .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:36px;width:340px}
+#login h1{font-size:20px;margin-bottom:20px}
+#login input{width:100%;margin-bottom:12px}
+#login button{width:100%}
+/* layout */
+#app{display:none;min-height:100vh}
+aside{position:fixed;top:0;left:0;bottom:0;width:190px;background:var(--panel);border-right:1px solid var(--line);padding:18px 10px}
+aside h1{font-size:15px;padding:0 8px 16px;color:var(--acc)}
+aside a{display:block;padding:9px 12px;border-radius:8px;color:var(--dim);cursor:pointer;margin-bottom:2px}
+aside a.on,aside a:hover{background:var(--panel2);color:var(--fg)}
+main{margin-left:190px;padding:22px}
+.view{display:none}.view.on{display:block}
+h2{font-size:17px;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+/* dashboard */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.card{background:linear-gradient(135deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:10px;padding:14px}
+.card .n{font-size:24px;font-weight:700}
+.card .l{color:var(--dim);font-size:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:1100px){.grid2{grid-template-columns:1fr}}
+svg text{fill:var(--dim);font-size:10px}
+.err{color:var(--bad);font-size:12px;margin-top:8px}
+.okmsg{color:var(--ok);font-size:12px}
+.flex{display:flex;gap:8px;align-items:center}
+.grow{flex:1}
+small.dim{color:var(--dim)}
+</style>
+</head>
+<body>
+
+<div id="login"><div class="box">
+  <h1>SB Gateway 控制台</h1>
+  <input id="pw" type="password" placeholder="管理员密码" autofocus
+         onkeydown="if(event.key==='Enter')doLogin()">
+  <button onclick="doLogin()">登录</button>
+  <div class="err" id="loginErr"></div>
+</div></div>
+
+<div id="app">
+<aside>
+  <h1>⚡ SB Gateway</h1>
+  <a data-v="dash" class="on">数据大屏</a>
+  <a data-v="accts">号池管理</a>
+  <a data-v="models">模型开关</a>
+  <a data-v="keys">API 密钥</a>
+  <a data-v="logs">调用日志</a>
+  <a data-v="conf">系统设置</a>
+  <a onclick="logout()">退出</a>
+</aside>
+
+<main>
+<!-- ============ DASH ============ -->
+<section class="view on" id="v-dash">
+  <h2>数据大屏</h2>
+  <div class="cards" id="cards"></div>
+  <div class="grid2">
+    <div class="panel"><h2>各模型 Token 用量</h2><div id="modelChart"></div></div>
+    <div class="panel"><h2>近 24h 调用走势</h2><div id="hourChart"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="panel"><h2>按 Key 统计</h2><div id="keyTable"></div></div>
+    <div class="panel"><h2>按账号统计</h2><div id="acctTable"></div></div>
+  </div>
+</section>
+
+<!-- ============ ACCOUNTS ============ -->
+<section class="view" id="v-accts">
+  <h2>号池管理</h2>
+  <div class="panel">
+    <div class="row">
+      <input id="a_label" placeholder="备注名">
+      <input id="a_user" placeholder="用户名/邮箱">
+      <input id="a_pass" type="password" placeholder="密码">
+      <input id="a_proxy" placeholder="代理(可选) http://host:port">
+      <input id="a_base" placeholder="站点地址(可选) 默认 science-buddy.io">
+      <button onclick="addAcct()">添加账号</button>
+    </div>
+    <small class="dim">账号代理优先于全局代理；每号并发上限 2（上游限制）。站点地址填其他 ScienceBuddy 兼容部署即可跨站混池。</small>
+  </div>
+  <div class="panel"><table id="acctList"></table></div>
+</section>
+
+<!-- ============ MODELS ============ -->
+<section class="view" id="v-models">
+  <h2>模型开关</h2>
+  <div class="panel row">
+    <input id="m_id" placeholder="model_id 如 custom:gpt-5.6-sol">
+    <input id="m_label" placeholder="显示名">
+    <button onclick="addModel()">添加</button>
+    <button class="ghost" onclick="syncModels()">同步 ScienceBuddy</button>
+    <button class="ghost" onclick="syncNovita()">同步 Novita 目录</button>
+  </div>
+  <div class="panel"><table id="modelList"></table></div>
+</section>
+
+<!-- ============ KEYS ============ -->
+<section class="view" id="v-keys">
+  <h2>API 密钥</h2>
+  <div class="panel row">
+    <input id="k_name" placeholder="名称">
+    <input id="k_quota" type="number" placeholder="token额度(0=不限)" style="width:150px">
+    <input id="k_rpm" type="number" placeholder="RPM(0=不限)" style="width:130px">
+    <button onclick="addKey()">签发 Key</button>
+  </div>
+  <div class="panel" id="newKey" style="display:none"></div>
+  <div class="panel"><table id="keyList"></table></div>
+</section>
+
+<!-- ============ LOGS ============ -->
+<section class="view" id="v-logs">
+  <h2>调用日志</h2>
+  <div class="panel row">
+    <select id="logLevel"><option value="">全部级别</option><option>info</option><option>warn</option><option>error</option></select>
+    <input id="logEvent" placeholder="事件过滤 如 chat.turn">
+    <button class="ghost" onclick="loadLogs()">刷新</button>
+    <button class="danger" onclick="clearLogs()">清空日志</button>
+  </div>
+  <div class="panel"><table id="logList"></table></div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section class="view" id="v-conf">
+  <h2>系统设置</h2>
+  <div class="panel">
+    <div class="row"><span style="width:110px">全局代理出口</span>
+      <input id="s_proxy" class="grow" placeholder="http://127.0.0.1:7890 (留空直连)"></div>
+    <div class="row"><span style="width:110px">Novita Base</span>
+      <input id="s_nbase" class="grow" placeholder="https://api.novita.ai/openai"></div>
+    <div class="row"><span style="width:110px">Novita Key</span>
+      <input id="s_nkey" class="grow" placeholder="Novita API key（配置后 nv: 前缀/novita 上游模型直连）"></div>
+    <button onclick="saveProxy()">保存</button>
+    <small class="dim"> 号池内账号配置了代理时优先用账号的；全局代理同时作用于 Novita 通道。</small>
+  </div>
+  <div class="panel">
+    <div class="row"><span style="width:110px">修改管理员密码</span>
+      <input id="s_old" type="password" placeholder="当前密码">
+      <input id="s_new" type="password" placeholder="新密码"></div>
+    <button onclick="savePw()">修改</button>
+    <div class="err" id="confErr"></div><div class="okmsg" id="confOk"></div>
+  </div>
+</section>
+</main>
+</div>
+
+<script>
+let TOK = localStorage.sb_admin || "";
+const $ = id => document.getElementById(id);
+
+async function api(path, opt = {}) {
+  opt.headers = Object.assign({"Content-Type": "application/json",
+    "x-admin-token": TOK}, opt.headers || {});
+  if (opt.body && typeof opt.body !== "string") opt.body = JSON.stringify(opt.body);
+  const r = await fetch("/admin/api" + path, opt);
+  if (r.status === 401) { logout(); throw new Error("auth"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || r.status);
+  return d;
+}
+
+async function doLogin() {
+  try {
+    const d = await api("/login", {method: "POST",
+      body: {password: $("pw").value}});
+    TOK = d.token; localStorage.sb_admin = TOK; showApp();
+  } catch (e) { $("loginErr").textContent = "密码错误"; }
+}
+function logout() { localStorage.sb_admin = ""; TOK = ""; location.reload(); }
+function showApp() { $("login").style.display = "none"; $("app").style.display = "block"; loadAll(); }
+
+document.querySelectorAll("aside a[data-v]").forEach(a => a.onclick = () => {
+  document.querySelectorAll("aside a").forEach(x => x.classList.remove("on"));
+  a.classList.add("on");
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("on"));
+  $("v-" + a.dataset.v).classList.add("on");
+  if (a.dataset.v === "dash") loadDash();
+});
+
+const fmt = n => n >= 1e6 ? (n/1e6).toFixed(1)+"M" : n >= 1e3 ? (n/1e3).toFixed(1)+"k" : String(n||0);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ts = t => t ? new Date(t*1000).toLocaleString() : "-";
+
+/* ---------- dashboard ---------- */
+async function loadDash() {
+  const d = await api("/overview");
+  $("cards").innerHTML = [
+    ["总调用", fmt(d.total_calls)], ["总 Token", fmt(d.total_tokens)],
+    ["24h 调用", fmt(d.calls_24h)], ["24h Token", fmt(d.tokens_24h)],
+    ["失败次数", d.fails], ["平均延迟", d.avg_latency_ms + "ms"],
+    ["启用账号", d.accounts_enabled ?? d.accounts.filter(a=>a.enabled).length],
+    ["有效 Key", d.keys],
+  ].map(([l,n]) => `<div class="card"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+
+  // model bar chart
+  const bm = d.by_model;
+  const mx = Math.max(1, ...bm.map(x => x.tokens || 0));
+  $("modelChart").innerHTML = "<svg width='100%' height='" + (bm.length*34+10) + "'>" +
+    bm.map((x,i) => {
+      const w = Math.max(2, (x.tokens||0)/mx*90);
+      return `<text x='0' y='${i*34+13}'>${esc(x.model)}</text>
+        <rect x='0' y='${i*34+17}' width='${w}%' height='10' rx='3' fill='#3b82f6'/>
+        <text x='0' y='${i*34+17}' dy='-2' x2=''></text>
+        <text x='${w}%' y='${i*34+26}' dx='6'>${fmt(x.tokens)} tok · ${x.calls} 次</text>`;
+    }).join("") + "</svg>" || "暂无数据";
+
+  // hourly line chart
+  const H = d.hourly;
+  if (H.length) {
+    const W = 460, Ph = 140, pts = H.map((x,i) =>
+      [i/(Math.max(1,H.length-1))*W, Ph-8-(x.t||0)/Math.max(1,...H.map(y=>y.t||0))*(Ph-20)]);
+    $("hourChart").innerHTML =
+      `<svg width='100%' viewBox='0 0 ${W} ${Ph}'>
+       <polyline points='${pts.map(p=>p.join(",")).join(" ")}'
+         fill='none' stroke='#22c55e' stroke-width='2'/>
+       ${pts.map((p,i)=>`<circle cx='${p[0]}' cy='${p[1]}' r='3' fill='#22c55e'>
+         <title>${H[i].c} 次 / ${fmt(H[i].t)} tok</title></circle>`).join("")}
+       </svg>`;
+  } else $("hourChart").innerHTML = "<small class='dim'>暂无数据</small>";
+
+  $("keyTable").innerHTML = "<tr><th>Key</th><th>调用</th><th>Token</th></tr>" +
+    d.by_key.map(x => `<tr><td>${esc(x.key_name)}</td><td>${x.calls}</td><td>${fmt(x.tokens)}</td></tr>`).join("");
+  $("acctTable").innerHTML = "<tr><th>账号</th><th>调用</th><th>Token</th><th>失败</th></tr>" +
+    d.by_account.map(x => `<tr><td>#${x.account_id ?? "-"}</td><td>${x.calls}</td>
+      <td>${fmt(x.tokens)}</td><td>${x.fails}</td></tr>`).join("");
+}
+
+/* ---------- accounts ---------- */
+async function loadAccts() {
+  const list = await api("/accounts");
+  $("acctList").innerHTML = `<tr><th>ID</th><th>备注</th><th>账号</th><th>站点</th><th>代理</th>
+    <th>状态</th><th>空闲槽</th><th>启用</th><th>操作</th></tr>` +
+    list.map(a => `<tr><td>${a.id}</td><td>${esc(a.label)}</td>
+      <td>${esc(a.username)}</td><td class="mono">${esc(a.base_url)||"默认"}</td>
+      <td class="mono">${esc(a.proxy)||"-"}</td>
+      <td><span class="tag ${a.status==='ok'?'ok':'bad'}">${esc(a.status)}</span>
+          ${a.has_cookie?'':'<span class="tag dim">无会话</span>'}</td>
+      <td>${a.slots_free}/2</td>
+      <td><input type="checkbox" ${a.enabled?"checked":""} onchange="toggleAcct(${a.id},this.checked)"></td>
+      <td><button class="sm ghost" onclick="testAcct(${a.id})">测试</button>
+          <button class="sm danger" onclick="delAcct(${a.id})">删</button></td></tr>`).join("");
+}
+async function addAcct() {
+  await api("/accounts", {method:"POST", body:{label:$("a_label").value,
+    username:$("a_user").value, password:$("a_pass").value, proxy:$("a_proxy").value,
+    base_url:$("a_base").value}});
+  $("a_user").value = $("a_pass").value = $("a_proxy").value = $("a_label").value = $("a_base").value = "";
+  loadAccts();
+}
+async function toggleAcct(id, en) { await api(`/accounts/${id}`, {method:"PATCH", body:{enabled:en}}); loadAccts(); }
+async function delAcct(id) { if (confirm("删除该账号?")) { await api(`/accounts/${id}`, {method:"DELETE"}); loadAccts(); } }
+async function testAcct(id) {
+  const d = await api(`/accounts/${id}/test`, {method:"POST"});
+  alert(d.ok ? `登录成功: ${d.me?.username||""} (${d.me?.email||""})` : `失败: ${d.status}`);
+  loadAccts();
+}
+
+/* ---------- models ---------- */
+async function loadModels() {
+  const list = await api("/models");
+  $("modelList").innerHTML = `<tr><th>model_id</th><th>显示名</th><th>上游</th><th>启用</th><th></th></tr>` +
+    list.map(m => `<tr><td class="mono">${esc(m.model_id)}</td><td>${esc(m.label)}</td>
+      <td><span class="tag ${(m.upstream||'sb')==='novita'?'warn':'ok'}">${esc(m.upstream||'sb')}</span></td>
+      <td><input type="checkbox" ${m.enabled?"checked":""} onchange="toggleModel('${esc(m.model_id)}',this.checked)"></td>
+      <td><button class="sm danger" onclick="delModel('${esc(m.model_id)}')">删</button></td></tr>`).join("");
+}
+async function addModel() {
+  await api("/models", {method:"POST", body:{model_id:$("m_id").value, label:$("m_label").value}});
+  $("m_id").value = $("m_label").value = ""; loadModels();
+}
+async function toggleModel(id, en) { await api(`/models/${encodeURIComponent(id)}`, {method:"PATCH", body:{enabled:en}}); }
+async function delModel(id) { await api(`/models/${encodeURIComponent(id)}`, {method:"DELETE"}); loadModels(); }
+async function syncModels() { const d = await api("/models/sync", {method:"POST"}); alert("新增: " + (d.added.join(", ") || "无")); loadModels(); }
+async function syncNovita() { const d = await api("/models/sync_novita", {method:"POST"}); alert("Novita 目录导入: " + d.added + " 个模型"); loadModels(); }
+
+/* ---------- keys ---------- */
+async function loadKeys() {
+  const list = await api("/keys");
+  $("keyList").innerHTML = `<tr><th>ID</th><th>名称</th><th>Key</th><th>已用/额度</th>
+    <th>RPM</th><th>启用</th><th></th></tr>` +
+    list.map(k => `<tr><td>${k.id}</td><td>${esc(k.name)}</td>
+      <td class="mono">${esc(k.kkey.slice(0,10))}…</td>
+      <td>${fmt(k.used_tokens)}/${k.quota_tokens?fmt(k.quota_tokens):"∞"}</td>
+      <td>${k.rpm||"∞"}</td>
+      <td><input type="checkbox" ${k.enabled?"checked":""} onchange="toggleKey(${k.id},this.checked)"></td>
+      <td><button class="sm danger" onclick="delKey(${k.id})">删</button></td></tr>`).join("");
+}
+async function addKey() {
+  const d = await api("/keys", {method:"POST", body:{name:$("k_name").value,
+    quota_tokens:+$("k_quota").value||0, rpm:+$("k_rpm").value||0}});
+  const el = $("newKey"); el.style.display = "block";
+  el.innerHTML = `<b>新 Key（仅此一次完整显示）：</b><span class="mono">${d.key}</span>`;
+  loadKeys();
+}
+async function toggleKey(id, en) { await api(`/keys/${id}`, {method:"PATCH", body:{enabled:en}}); }
+async function delKey(id) { if (confirm("删除该 Key?")) { await api(`/keys/${id}`, {method:"DELETE"}); loadKeys(); } }
+
+/* ---------- logs ---------- */
+async function loadLogs() {
+  const list = await api(`/logs?limit=300&level=${$("logLevel").value}&event=${encodeURIComponent($("logEvent").value)}`);
+  $("logList").innerHTML = `<tr><th>时间</th><th>级别</th><th>事件</th><th>详情</th></tr>` +
+    list.map(l => `<tr><td class="mono">${ts(l.ts)}</td>
+      <td><span class="tag ${l.level==='info'?'ok':l.level==='warn'?'warn':'bad'}">${l.level}</span></td>
+      <td class="mono">${esc(l.event)}</td><td class="mono">${esc(l.detail)}</td></tr>`).join("");
+}
+async function clearLogs() { if (confirm("清空全部日志?")) { await api("/logs", {method:"DELETE"}); loadLogs(); } }
+
+/* ---------- settings ---------- */
+async function loadConf() {
+  const d = await api("/settings");
+  $("s_proxy").value = d.global_proxy || "";
+  $("s_nbase").value = d.novita_base || "";
+  $("s_nkey").value = d.novita_key || "";
+}
+async function saveProxy() {
+  await api("/settings", {method:"PUT", body:{global_proxy:$("s_proxy").value,
+    novita_base:$("s_nbase").value, novita_key:$("s_nkey").value}});
+  $("confOk").textContent = "已保存"; setTimeout(() => $("confOk").textContent = "", 2000);
+}
+async function savePw() {
+  try {
+    await api("/settings", {method:"PUT", body:{password:$("s_old").value, new_password:$("s_new").value}});
+    $("confOk").textContent = "密码已修改"; $("confErr").textContent = "";
+  } catch (e) { $("confErr").textContent = e.message; }
+}
+
+async function loadAll() { loadDash(); loadAccts(); loadModels(); loadKeys(); loadLogs(); loadConf(); }
+if (TOK) { api("/overview").then(() => showApp()).catch(() => {}); }
+setInterval(() => { if (TOK && $("v-dash").classList.contains("on")) loadDash(); }, 15000);
+</script>
+</body>
+</html>
