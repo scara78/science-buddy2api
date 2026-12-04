@@ -1282,4 +1282,4 @@ async def admin_page():
 if __name__ == "__main__":
     load_accounts()
     import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=PORT)
+    uvicorn.run(app, host="0.0.0.0", port=PORT)
